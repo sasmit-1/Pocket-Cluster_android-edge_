@@ -7,6 +7,8 @@ from engine.embedding import (
     search,
 )
 
+from engine.llm import generate_answer
+
 app = FastAPI()
 
 vector_index = None
@@ -42,9 +44,19 @@ async def ask_question(question: str):
     if vector_index is None:
         return {"error": "No document uploaded yet"}
 
-    results = search(question, vector_index, text_chunks)
+    context_chunks = search(question, vector_index, text_chunks)
+
+    try:
+        answer = generate_answer(question, context_chunks)
+    except Exception as e:
+        return {
+            "question": question,
+            "retrieved_context": context_chunks[:2],
+            "llm_error": "LLM unavailable",
+            "details": str(e),
+        }
 
     return {
         "question": question,
-        "matched_chunks": results,
+        "answer": answer,
     }
