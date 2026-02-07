@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROJECT: SIDECAR // NEURAL INTERFACE</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --term-green: #00ff41;
+            --term-cyan: #00f3ff;
+            --term-dim: #003b3d;
+            --font-stack: 'Courier New', Courier, monospace;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--term-cyan);
+            font-family: var(--font-stack);
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Header */
+        .header {
+            padding: 20px;
+            border-bottom: 1px solid var(--term-dim);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(5, 5, 5, 0.95);
+        }
+
+        .status-badge {
+            font-size: 0.8rem;
+            border: 1px solid var(--term-cyan);
+            padding: 5px 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .blink {
+            width: 8px;
+            height: 8px;
+            background-color: var(--term-cyan);
+            border-radius: 50%;
+            animation: blinker 2s linear infinite;
+        }
+
+        /* Chat Area */
+        .chat-container {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            scroll-behavior: smooth;
+        }
+
+        /* Message Formatting */
+        .message-line {
+            display: flex;
+            gap: 15px;
+            line-height: 1.6;
+            font-size: 1rem;
+            animation: fadeIn 0.3s forwards;
+        }
+
+        .prompt-symbol {
+            color: var(--term-green);
+            font-weight: bold;
+            min-width: 20px;
+            margin-top: 5px; /* Align with text */
+        }
+
+        .user-text { color: #fff; }
+        
+        /* The AI Response Area */
+        .ai-content {
+            color: var(--term-cyan);
+            width: 100%;
+        }
+
+        /* Make the Markdown Code Look Good */
+        .ai-content code {
+            background: #111;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #ff79c6; /* Pink for inline code */
+            font-family: 'Courier New', monospace;
+        }
+
+        .ai-content pre {
+            background: #111;
+            padding: 15px;
+            border: 1px solid var(--term-dim);
+            border-radius: 5px;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+
+        .ai-content pre code {
+            background: transparent;
+            color: var(--term-green);
+            padding: 0;
+        }
+
+        .ai-content h3 { border-bottom: 1px solid var(--term-dim); padding-bottom: 5px; margin-top: 20px; }
+        .ai-content ul { padding-left: 20px; }
+
+        /* Input Area */
+        .input-area {
+            padding: 20px;
+            background: #000;
+            border-top: 1px solid var(--term-dim);
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: #fff;
+            font-family: var(--font-stack);
+            font-size: 1.1rem;
+            outline: none;
+        }
+
+        button {
+            background: var(--term-dim);
+            color: var(--term-cyan);
+            border: 1px solid var(--term-cyan);
+            padding: 10px 20px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover { background: var(--term-cyan); color: #000; }
+
+        @keyframes blinker { 50% { opacity: 0; } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>PROJECT: <strong>SIDECAR</strong> // <span style="font-size:0.8rem">v1.1</span></div>
+        <div class="status-badge">
+            <div class="blink"></div>
+            LINKED: REALME 9i
+        </div>
+    </div>
+
+    <div class="chat-container" id="chat-box">
+        <div class="message-line">
+            <span class="prompt-symbol">#</span>
+            <div class="ai-content">System Initialised. Markdown Parser Active.</div>
+        </div>
+    </div>
+
+    <div class="input-area">
+        <span class="prompt-symbol">></span>
+        <input type="text" id="user-input" placeholder="Enter command..." autocomplete="off" onkeypress="handleEnter(event)">
+        <button onclick="sendMessage()">EXECUTE</button>
+    </div>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8000";
+        const chatBox = document.getElementById("chat-box");
+
+        async function sendMessage() {
+            const input = document.getElementById("user-input");
+            const text = input.value.trim();
+            if (!text) return;
+
+            // 1. Show User Command
+            addLog(">", text, "user-text");
+            input.value = "";
+
+            // 2. Show "Processing"
+            const loadingId = "loading-" + Date.now();
+            addLog("*", "Processing...", "ai-content", loadingId);
+
+            try {
+                // 3. Send to Phone
+                const response = await fetch(`${API_URL}/ask`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question: text, use_llm: true })
+                });
+
+                const data = await response.json();
+                
+                // 4. Remove Loading & Render Markdown Answer
+                document.getElementById(loadingId).remove();
+                
+                // Parse the markdown into HTML using 'marked'
+                const htmlContent = marked.parse(data.answer);
+                addLog("@", htmlContent, "ai-content", null, true);
+                
+            } catch (error) {
+                document.getElementById(loadingId).innerText = "ERROR: LINK SEVERED. CHECK ADB.";
+            }
+        }
+
+        function addLog(symbol, content, cssClass, id = null, isHTML = false) {
+            const div = document.createElement("div");
+            div.className = "message-line";
+            if (id) div.id = id;
+            
+            // Create the symbol span
+            const symbolSpan = `<span class="prompt-symbol">${symbol}</span>`;
+            
+            // Create the content div
+            let contentHtml;
+            if (isHTML) {
+                contentHtml = `<div class="${cssClass}">${content}</div>`;
+            } else {
+                contentHtml = `<div class="${cssClass}">${content}</div>`;
+            }
+
+            div.innerHTML = symbolSpan + contentHtml;
+            chatBox.appendChild(div);
+            scrollToBottom();
+            return div;
+        }
+
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function handleEnter(e) {
+            if (e.key === "Enter") sendMessage();
+        }
+    </script>
+
+</body>
+</html>

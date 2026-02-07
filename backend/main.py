@@ -1,62 +1,40 @@
-from fastapi import FastAPI, UploadFile, File
-from pypdf import PdfReader
-
-from engine.embedding import (
-    chunk_text,
-    build_faiss_index,
-    search,
-)
-
-from engine.llm import generate_answer
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
+from engine import llm  # Imports our Groq logic
 
 app = FastAPI()
 
-vector_index = None
-text_chunks = []
+# Enable CORS (Allows the frontend to talk to this backend)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Define the data format coming from the frontend
+class QuestionRequest(BaseModel):
+    question: str
+    use_llm: bool = True
 
 @app.get("/")
-def health():
-    return {"status": "Backend running"}
-
-@app.post("/upload")
-async def upload_pdf(file: UploadFile = File(...)):
-    global vector_index, text_chunks
-
-    if not file.filename.endswith(".pdf"):
-        return {"error": "Only PDF files are allowed"}
-
-    reader = PdfReader(file.file)
-    text = ""
-
-    for page in reader.pages:
-        text += page.extract_text() or ""
-
-    text_chunks = chunk_text(text)
-    vector_index, _ = build_faiss_index(text_chunks)
-
-    return {
-        "filename": file.filename,
-        "chunks_created": len(text_chunks),
-    }
+def health_check():
+    return {"status": "online", "system": "Edge AI Cluster Active"}
 
 @app.post("/ask")
-async def ask_question(question: str):
-    if vector_index is None:
-        return {"error": "No document uploaded yet"}
-
-    context_chunks = search(question, vector_index, text_chunks)
-
+async def ask_question(request: QuestionRequest):
     try:
-        answer = generate_answer(question, context_chunks)
+        # We don't use context chunks anymore since we aren't doing RAG
+        # We just pass the raw question to the Groq Engine
+        answer = llm.generate_answer(request.question, context_chunks=[])
+        return {"answer": answer}
+        
     except Exception as e:
-        return {
-            "question": question,
-            "retrieved_context": context_chunks[:2],
-            "llm_error": "LLM unavailable",
-            "details": str(e),
-        }
+        raise HTTPException(status_code=500, detail=str(e))
 
-    return {
-        "question": question,
-        "answer": answer,
-    }
+if __name__ == "__main__":
+    import uvicorn
+    # Listen on all interfaces so ADB can tunnel to it
+    uvicorn.run(app, host="0.0.0.0", port=8000)

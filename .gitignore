@@ -1,10 +1,14 @@
-# Python virtual environment
+# Ignore the Virtual Environment
 backend/venv/
+venv/
 
-# Python cache
+# Ignore Python Cache
 __pycache__/
 *.pyc
 
-# VS Code settings
-.vscode/
-.cache/
+# Ignore System Files
+.DS_Store
+Thumbs.db
+
+# Ignore Sensitive Keys (Just in case)
+.env
